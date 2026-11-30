@@ -769,3 +769,7 @@ input[type="month"], input[type="text"] {
 @media (max-width: 780px) {
   .goal-card, .insights-card { padding: 18px; }
 }
+
+.currency-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.currency-toolbar .field { flex: 0 1 240px; }
+.currency-toolbar .mode-note { flex: 1 1 240px; margin: 0; }
