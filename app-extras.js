@@ -16,6 +16,7 @@ function saveCurrentInputs() {
 }
 function applyInputs(inputs) {
   if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) return;
+  inputs = { ...defaults, ...inputs };
   for (const [key, fallback] of Object.entries(defaults)) {
     if (!Object.hasOwn(inputs, key)) continue;
     const value = inputs[key];
@@ -95,7 +96,7 @@ function renderPlans() {
       const projection = calculateProjection(inputs);
       const row = projection.base.finalRow;
       const missingMonthly = inputs.calculationMode === 'backtest' && plan.inputs.backtestPrecision === 'monthly' && !state.monthlyData[inputs.backtestDataset];
-      value.textContent = missingMonthly ? '月度数据尚未就绪，暂不比较。' : `终值 ${formatCurrency(row.endBalance)} · 投入 ${formatCurrency(row.cumulativePrincipal)} · 购买力 ${formatCurrency(row.realEndBalance)} · 年化 ${projection.base.moneyWeightedReturn === null ? "不适用" : formatPercent(projection.base.moneyWeightedReturn)} · ${Number(row.year.toFixed(2))} 年`;
+      value.textContent = missingMonthly ? '月度数据尚未就绪，暂不比较。' : `[${inputs.outputCurrency} · 1 USD = ${inputs.exchangeRate} CNY] 终值 ${formatCurrency(row.endBalance)} · 投入 ${formatCurrency(row.cumulativePrincipal)} · 购买力 ${formatCurrency(row.realEndBalance)} · 年化 ${projection.base.moneyWeightedReturn === null ? "不适用" : formatPercent(projection.base.moneyWeightedReturn)} · ${Number(row.year.toFixed(2))} 年`;
     } catch { value.textContent = '数据区间不可用，请载入后调整。'; }
     finally { applyInputs(previous); syncBacktestControls(); sanitizeInputs(); }
     card.append(name, value, restore, remove); elements.planList.append(card);

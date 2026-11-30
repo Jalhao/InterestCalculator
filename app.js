@@ -17,13 +17,16 @@ const defaults = {
   backtestEndMonth: "",
   targetBasis: "nominal",
   showTargetLine: true,
+  inputCurrency: "CNY",
+  outputCurrency: "CNY",
+  exchangeRate: 7.2,
 };
 
-const currencyFormatter = new Intl.NumberFormat("zh-CN", {
+const currencyFormatters = Object.fromEntries(['CNY', 'USD'].map(currency => [currency, new Intl.NumberFormat("zh-CN", {
   style: "currency",
-  currency: "CNY",
+  currency,
   maximumFractionDigits: 0,
-});
+})]));
 
 const percentFormatter = new Intl.NumberFormat("zh-CN", {
   style: "percent",
@@ -103,7 +106,7 @@ const elements = {
   backtestStartYear: document.getElementById("backtestStartYear"),
 };
 
-for (const id of ['backtestPrecision', 'backtestStartMonth', 'backtestEndMonth', 'targetBasis', 'showTargetLine', 'dataStatus', 'refreshData', 'monthlyRange', 'annualRange', 'formStatus', 'savePlan', 'sharePlan', 'planList', 'planStatus']) {
+for (const id of ['inputCurrency', 'outputCurrency', 'exchangeRate', 'backtestPrecision', 'backtestStartMonth', 'backtestEndMonth', 'targetBasis', 'showTargetLine', 'dataStatus', 'refreshData', 'monthlyRange', 'annualRange', 'formStatus', 'savePlan', 'sharePlan', 'planList', 'planStatus']) {
   elements[id] = document.getElementById(id);
 }
 
@@ -155,8 +158,13 @@ function toNumber(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function convertedAmount(value, inputs = state.inputs) {
+  if (inputs.inputCurrency === inputs.outputCurrency) return value;
+  return inputs.inputCurrency === 'USD' ? value * inputs.exchangeRate : value / inputs.exchangeRate;
+}
+
 function formatCurrency(value) {
-  return currencyFormatter.format(value);
+  return currencyFormatters[state.inputs.outputCurrency].format(convertedAmount(value));
 }
 
 function formatSignedCurrency(value) {
@@ -168,12 +176,12 @@ function formatSignedCurrency(value) {
 }
 
 function formatCompactCurrency(value) {
-  const absolute = Math.abs(value);
+  const absolute = Math.abs(convertedAmount(value));
   const sign = value < 0 ? "-" : "";
   if (absolute < 10000) {
-    return `${sign}${formatCurrency(absolute)}`;
+    return currencyFormatters[state.inputs.outputCurrency].format(convertedAmount(value));
   }
-  return `${sign}¥${compactNumberFormatter.format(absolute)}`;
+  return `${sign}${state.inputs.outputCurrency === 'USD' ? 'US$' : '¥'}${compactNumberFormatter.format(absolute)}`;
 }
 
 function formatPercent(ratio) {
@@ -433,9 +441,9 @@ function solveRequiredContribution(inputs, projection) {
   let summary;
   const goalTimeText = formatGoalTime(goalHitRow || extendedGoalHitRow);
   if (!solution.supported) {
-    summary = "目标超出支持的单次定投上限（1 万亿元），请调整目标或期限；未返回可达标金额。";
+    summary = "目标超出支持的单次定投上限（投入币种的 1 万亿），请调整目标或期限；未返回可达标金额。";
   } else if (targetAmount === 0) {
-    summary = "当前目标为 0 元，因此无需额外定投即可达标。";
+    summary = "当前目标金额为 0，因此无需额外定投即可达标。";
   } else if (status === "ahead" && requiredContribution === 0) {
     summary = `在 ${targetContext} 下，仅凭初始本金就有机会达到 ${formatCurrency(targetAmount)}，当前计划的结果将高于目标 ${formatCurrency(Math.abs(targetGap))}。`;
   } else if (status === "ahead") {
@@ -604,15 +612,18 @@ function sanitizeInputs() {
 
   const parsed = {
     calculationMode,
-    initialAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.initialAmount.value === "" ? state.inputs.initialAmount : elements.initialAmount.value, defaults.initialAmount)))),
+    inputCurrency: elements.inputCurrency.value === 'USD' ? 'USD' : 'CNY',
+    outputCurrency: elements.outputCurrency.value === 'USD' ? 'USD' : 'CNY',
+    exchangeRate: clamp(toNumber(elements.exchangeRate.value || state.inputs.exchangeRate, defaults.exchangeRate), 0.0001, 10000),
+    initialAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.initialAmount.value === "" ? state.inputs.initialAmount : elements.initialAmount.value, defaults.initialAmount) * 100) / 100)),
     years: usingMonthly ? (InvestmentEngine.monthIndex(elements.backtestEndMonth.value) - InvestmentEngine.monthIndex(elements.backtestStartMonth.value) + 1) / 12 : clamp(Math.round(toNumber(elements.years.value || state.inputs.years, defaults.years)), 1, maxYears),
-    contributionAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.contributionAmount.value === "" ? state.inputs.contributionAmount : elements.contributionAmount.value, defaults.contributionAmount)))),
+    contributionAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.contributionAmount.value === "" ? state.inputs.contributionAmount : elements.contributionAmount.value, defaults.contributionAmount) * 100) / 100)),
     contributionFrequency: elements.contributionFrequency.value === "yearly" ? "yearly" : "monthly",
     annualRate: clamp(toNumber(elements.annualRate.value === "" ? state.inputs.annualRate : elements.annualRate.value, defaults.annualRate), -50, 80),
     contributionTiming: elements.contributionTiming.value === "end" ? "end" : "start",
     scenarioSpread: clamp(Math.abs(toNumber(elements.scenarioSpread.value === "" ? state.inputs.scenarioSpread : elements.scenarioSpread.value, defaults.scenarioSpread)), 0, 15),
     chartMode: elements.chartMode.value === "comparison" ? "comparison" : "breakdown",
-    targetAmount: Math.min(1e15, Math.max(0, Math.round(toNumber(elements.targetAmount.value === "" ? state.inputs.targetAmount : elements.targetAmount.value, defaults.targetAmount)))),
+    targetAmount: Math.min(1e15, Math.max(0, Math.round(toNumber(elements.targetAmount.value === "" ? state.inputs.targetAmount : elements.targetAmount.value, defaults.targetAmount) * 100) / 100)),
     inflationRate: clamp(toNumber(elements.inflationRate.value === "" ? state.inputs.inflationRate : elements.inflationRate.value, defaults.inflationRate), -10, 30),
     backtestDataset: Object.prototype.hasOwnProperty.call(HISTORICAL_DATASETS, elements.backtestDataset.value)
       ? elements.backtestDataset.value
@@ -634,7 +645,7 @@ function renderAssumptions(inputs, projection) {
     elements.assumptionTitle.textContent = "历史回测说明";
     elements.assumptionList.innerHTML = `
       <li>${projection.backtest.monthly ? "使用真实月末收盘点位计算月收益；排除尚未结束的月份。" : "使用内置 2010—2024 年度示例收益，按等效固定月收益近似模拟，不代表真实月度定投。"}</li>
-      <li>当前回测区间为 ${projection.backtest.startYear}-${projection.backtest.endYear}，共 ${Number(projection.backtest.effectiveYears.toFixed(2))} 年；${projection.backtest.monthly ? "Yahoo Finance 的美元指数价格回报，不含分红再投资；金额以人民币展示仅作同币种记账，不含汇率变动。" : "内置示例未附可追溯数据源，不能用于精确回测。"}</li>
+      <li>当前回测区间为 ${projection.backtest.startYear}-${projection.backtest.endYear}，共 ${Number(projection.backtest.effectiveYears.toFixed(2))} 年；${projection.backtest.monthly ? "Yahoo Finance 的美元指数价格回报，不含分红再投资；金额按所选固定汇率换算，不模拟历史汇率变动。" : "内置示例未附可追溯数据源，不能用于精确回测。"}</li>
       <li>实际购买力按 ${formatPercent(inputs.inflationRate / 100)} 年通胀率折现为今天价值；结果仍未包含税费、滑点、交易成本与分红再投资细节。</li>
     `;
     return;
@@ -1309,6 +1320,11 @@ function renderChart() {
 function updateProjection() {
   syncBacktestControls();
   const inputs = sanitizeInputs();
+  const inputName = inputs.inputCurrency === 'USD' ? '美元' : '人民币';
+  for (const [id, label] of [['initialAmount', '投资本金'], ['contributionAmount', '单次定投金额'], ['targetAmount', '目标总资产']]) {
+    document.getElementById(`${id}Label`).textContent = `${label}（${inputName}）`;
+  }
+  document.getElementById('currencyStatus').textContent = `1 美元 = ${inputs.exchangeRate} 人民币（手动固定汇率）。所有结果金额及 CSV 以${inputs.outputCurrency === 'USD' ? '美元（USD）' : '人民币（CNY）'}展示；收益率与达标时间不受展示币种影响。`;
 
   state.projection = calculateProjection(inputs);
   state.goalAnalysis = solveRequiredContribution(inputs, state.projection);
@@ -1352,21 +1368,21 @@ function exportCsv() {
   const lines = state.projection.base.rows.slice(1).map((row) =>
     [
       row.calendarYear || row.year,
-      row.yearStartBalance.toFixed(2),
-      row.annualContribution.toFixed(2),
-      row.cumulativePrincipal.toFixed(2),
-      row.annualInterest.toFixed(2),
+      convertedAmount(row.yearStartBalance).toFixed(2),
+      convertedAmount(row.annualContribution).toFixed(2),
+      convertedAmount(row.cumulativePrincipal).toFixed(2),
+      convertedAmount(row.annualInterest).toFixed(2),
       (row.annualMarketReturn * 100).toFixed(2) + "%",
-      row.cumulativeProfit.toFixed(2),
-      row.endBalance.toFixed(2),
-      row.realEndBalance.toFixed(2),
-      row.realCumulativeProfit.toFixed(2),
+      convertedAmount(row.cumulativeProfit).toFixed(2),
+      convertedAmount(row.endBalance).toFixed(2),
+      convertedAmount(row.realEndBalance).toFixed(2),
+      convertedAmount(row.realCumulativeProfit).toFixed(2),
       (row.cumulativeReturn * 100).toFixed(2) + "%",
     ].join(",")
   );
 
   const metadata = [
-    ['导出参数', '值'], ...Object.entries(state.inputs),
+    ['导出参数', '值'], ['明细金额币种', state.inputs.outputCurrency], ['输入金额币种', state.inputs.inputCurrency], ['固定汇率（1 USD = CNY）', state.inputs.exchangeRate], ...Object.entries(state.inputs),
     ['回测来源', state.projection.backtest?.monthly ? 'Yahoo Finance / 美元指数价格回报，不含分红及汇率' : state.projection.mode === 'backtest' ? '内置年度示例，等效月收益近似，来源未核验' : '固定年化假设'],
     ['行情抓取时间', state.projection.backtest?.updatedAt || '不适用'],
     ['实际回测起止', state.projection.backtest ? `${state.projection.backtest.startYear}—${state.projection.backtest.endYear}` : '不适用'],
@@ -1445,6 +1461,17 @@ function bindLegend() {
 }
 
 function bindForm() {
+  elements.outputCurrency.addEventListener('change', updateProjection);
+  elements.inputCurrency.addEventListener('change', () => {
+    if (elements.inputCurrency.value === state.inputs.inputCurrency) return;
+    const rate = clamp(toNumber(elements.exchangeRate.value || state.inputs.exchangeRate, defaults.exchangeRate), 0.0001, 10000);
+    const factor = elements.inputCurrency.value === 'USD' ? 1 / rate : rate;
+    for (const id of ['initialAmount', 'contributionAmount', 'targetAmount']) {
+      const field = elements[id];
+      const value = toNumber(field.value || state.inputs[id], defaults[id]);
+      field.value = String(Math.min(Number(field.max), Math.round(value * factor * 100) / 100));
+    }
+  });
   elements.form.addEventListener('submit', event => event.preventDefault());
   elements.form.querySelectorAll('input[type="month"]').forEach(input => input.addEventListener('change', updateProjection));
   elements.showTargetLine.addEventListener('change', updateProjection);

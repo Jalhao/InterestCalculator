@@ -127,4 +127,72 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     assert not errors,errors
     print('PASS: real monthly paths, partial years, first goal month, refresh/cache recovery and mobile layout')
+    context.close()
+    context=browser.new_context(viewport={'width':1440,'height':1000},accept_downloads=True)
+    page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto('http://127.0.0.1:8000/',wait_until='networkidle')
+    # Zero-return cash flows give an independent, exact FX conversion oracle.
+    for key,value in [('exchangeRate','7.2'),('initialAmount','7200'),('contributionAmount','720'),('targetAmount','15840'),('years','1'),('annualRate','0'),('inflationRate','0')]:
+        page.locator('#'+key).fill(value)
+    assert money(page,'#metricFinalValue')==15840
+    hit=page.locator('#goalHitTime').inner_text()
+    page.locator('#outputCurrency').select_option('USD')
+    assert money(page,'#metricFinalValue')==2200
+    assert money(page,'#metricPrincipal')==2200
+    assert money(page,'#goalRequiredContribution')==100
+    assert 'US$' in page.locator('#metricFinalValue').inner_text()
+    assert '¥' not in page.locator('#yearlyTableBody').inner_text()
+    assert 'US$' in page.locator('#projectionChart').text_content()
+    assert page.locator('#goalHitTime').inner_text()==hit
+    assert page.locator('#contributionAmount').input_value()=='720'
+    with page.expect_download() as info:page.locator('#exportButton').click()
+    text=Path(info.value.path()).read_text(encoding='utf-8-sig')
+    rows=list(csv.reader(io.StringIO(text)))
+    assert float(rows[1][7])==2200 and float(rows[1][2])==1200
+    assert '"明细金额币种","USD"' in text and '"inputCurrency","CNY"' in text
+    page.locator('#inputCurrency').select_option('USD')
+    assert page.locator('#initialAmount').input_value()=='1000'
+    assert page.locator('#contributionAmount').input_value()=='100'
+    assert page.locator('#targetAmount').input_value()=='2200'
+    assert money(page,'#metricFinalValue')==2200
+    assert '美元' in page.locator('#contributionAmountLabel').inner_text()
+    page.locator('#outputCurrency').select_option('CNY')
+    assert money(page,'#metricFinalValue')==15840
+    page.locator('#exchangeRate').fill('8')
+    assert money(page,'#metricFinalValue')==17600
+    page.locator('#planName').fill('美元定投');page.locator('#savePlan').click()
+    assert 'CNY' in page.locator('#planList').inner_text()
+    page.reload(wait_until='networkidle')
+    assert page.locator('#inputCurrency').input_value()=='USD'
+    assert page.locator('#exchangeRate').input_value()=='8'
+    assert money(page,'#metricFinalValue')==17600
+    # Saved links carry FX settings, including fractional amounts after conversion.
+    inputs=page.evaluate('JSON.parse(localStorage.getItem("interest-calculator:inputs:v1"))')
+    from urllib.parse import urlencode
+    other=context.new_page()
+    other.goto('http://127.0.0.1:8000/?'+urlencode({'plan':json.dumps(inputs)}),wait_until='networkidle')
+    assert money(other,'#metricFinalValue')==17600
+    other.close()
+    page.locator('#reset-button').click()
+    assert page.locator('#inputCurrency').input_value()=='CNY'
+    assert page.locator('#outputCurrency').input_value()=='CNY'
+    page.locator('#planList button').first.click()
+    assert page.locator('#inputCurrency').input_value()=='USD'
+    assert money(page,'#metricFinalValue')==17600
+    page.locator('#inputCurrency').select_option('CNY')
+    assert page.locator('#initialAmount').input_value()=='8000'
+    assert page.locator('#contributionAmount').input_value()=='800'
+    assert page.locator('#targetAmount').input_value()=='17600'
+    page.locator('#exchangeRate').fill('0');page.locator('#years').click()
+    assert float(page.locator('#exchangeRate').input_value())>0
+    assert 'NaN' not in page.locator('#metricFinalValue').inner_text()
+    # Old shared plans use legacy CNY defaults even after loading a USD plan.
+    page.evaluate('applyInputs({initialAmount:10000,contributionAmount:0,annualRate:0,years:1});updateProjection()')
+    assert page.locator('#inputCurrency').input_value()=='CNY'
+    assert page.locator('#outputCurrency').input_value()=='CNY'
+    assert money(page,'#metricFinalValue')==10000
+    page.set_viewport_size({'width':390,'height':844})
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    assert not errors,errors
+    print('PASS: CNY/USD inputs and results, fixed FX, goals/chart/CSV, persistence/share, legacy plans and mobile layout')
     context.close();browser.close()

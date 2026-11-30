@@ -32,9 +32,13 @@
             <input id="calculationMode" name="calculationMode" type="hidden" value="projection" />
           </div>
 
+          <label class="field"><span>投入币种</span><select id="inputCurrency" name="inputCurrency"><option value="CNY">人民币（CNY）</option><option value="USD">美元（USD）</option></select></label>
+          <label class="field"><span>固定汇率（1 美元兑换人民币）</span><input id="exchangeRate" name="exchangeRate" type="number" min="0.0001" max="10000" step="0.0001" value="7.2" aria-describedby="exchangeNote" /></label>
+          <p class="mode-note" id="exchangeNote">7.2 为示例汇率，请按需修改，并非实时汇率。本金、定投和目标统一使用投入币种；切换投入币种会换算输入金额（保留两位小数，受输入上限限制），不模拟汇率走势。</p>
+
           <label class="field">
-            <span>投资本金（元）</span>
-            <input id="initialAmount" name="initialAmount" type="number" min="0" max="1000000000000" step="1" value="100000" />
+            <span id="initialAmountLabel">投资本金（人民币）</span>
+            <input id="initialAmount" name="initialAmount" type="number" min="0" max="1000000000000" step="0.01" value="100000" />
           </label>
 
           <label class="field">
@@ -43,8 +47,8 @@
           </label>
 
           <label class="field">
-            <span>单次定投金额（元）</span>
-            <input id="contributionAmount" name="contributionAmount" type="number" min="0" max="1000000000000" step="1" value="2000" />
+            <span id="contributionAmountLabel">单次定投金额（人民币）</span>
+            <input id="contributionAmount" name="contributionAmount" type="number" min="0" max="1000000000000" step="0.01" value="2000" />
           </label>
 
           <div class="field">
@@ -113,8 +117,8 @@
 
           <div class="advanced-grid">
             <label class="field">
-              <span>目标总资产（元）</span>
-              <input id="targetAmount" name="targetAmount" type="number" min="0" max="1000000000000000" step="1" value="3000000" />
+              <span id="targetAmountLabel">目标总资产（人民币）</span>
+              <input id="targetAmount" name="targetAmount" type="number" min="0" max="1000000000000000" step="0.01" value="3000000" />
             </label>
 
             <label class="field">
@@ -137,6 +141,10 @@
       </aside>
 
       <main class="dashboard">
+        <section class="panel-card currency-toolbar" aria-label="结果币种设置">
+          <label class="field"><span>结果显示币种</span><select id="outputCurrency" name="outputCurrency"><option value="CNY">人民币（CNY）</option><option value="USD">美元（USD）</option></select></label>
+          <p id="currencyStatus" class="mode-note" role="status"></p>
+        </section>
         <section class="metrics-grid" id="metricsGrid" aria-label="结果摘要">
           <article class="metric-card">
             <span class="metric-label">最终总资产</span>
