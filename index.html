@@ -42,9 +42,15 @@
           </label>
 
           <label class="field">
-            <span>投资年限</span>
+            <span>总投资年限（含停投后持有期）</span>
             <input id="years" name="years" type="number" min="1" max="50" step="1" value="20" />
           </label>
+
+          <label class="field">
+            <span>定投年限（选填）</span>
+            <input id="contributionYears" name="contributionYears" type="number" min="1" step="1" placeholder="留空则全程定投" aria-describedby="contributionHint" />
+          </label>
+          <p class="mode-note" id="contributionHint">从投资开始算起，满指定年数后停止追加，已有资金继续持有至期末。</p>
 
           <label class="field">
             <span id="contributionAmountLabel">单次定投金额（人民币）</span>

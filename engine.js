@@ -51,10 +51,12 @@
     };
     rows.push(makeRow(0, null, 0));
     monthlyRows.push(rows[0]);
+    const contributionMonths = inputs.contributionYears ? inputs.contributionYears * 12 : Infinity;
     periods.forEach((period, i) => {
       const monthly = inputs.contributionFrequency === 'monthly';
       // Annual contributions occur once each investment year, not each calendar year.
-      const contribute = monthly || (inputs.contributionTiming === 'start' ? i % 12 === 0 : i % 12 === 11);
+      const due = monthly || (inputs.contributionTiming === 'start' ? i % 12 === 0 : i % 12 === 11);
+      const contribute = i < contributionMonths && due;
       const add = month => {
         balance += inputs.contributionAmount;
         principal += inputs.contributionAmount;

@@ -49,6 +49,10 @@ with sync_playwright() as p:
     for key,value in [('initialAmount','10000'),('years','2'),('contributionAmount','100'),('annualRate','0'),('inflationRate','10'),('targetAmount','12400')]:
         page.locator('#'+key).fill(value)
     assert money(page,'#metricFinalValue')==12400
+    page.locator('#contributionYears').fill('1')
+    assert money(page,'#metricFinalValue')==11200
+    assert money(page,'#goalRequiredContribution')==200
+    page.locator('#contributionYears').fill('')
     nominal=money(page,'#goalRequiredContribution')
     page.locator('#targetBasis').select_option('real')
     assert money(page,'#goalRequiredContribution')>nominal
@@ -97,6 +101,9 @@ with sync_playwright() as p:
     page.goto('http://127.0.0.1:8000/',wait_until='networkidle')
     page.locator('[data-group="calculationMode"] [data-value="backtest"]').click()
     assert page.locator('#monthlyRange').is_visible()
+    page.locator('#contributionYears').fill('1')
+    assert money(page,'#metricPrincipal')==124000
+    page.locator('#contributionYears').fill('')
     assert '已滞后' in page.locator('#dataStatus').inner_text()
     page.locator('#backtestStartMonth').fill('2023-01');page.locator('#backtestStartMonth').dispatch_event('change');page.locator('#backtestEndMonth').fill('2023-02');page.locator('#backtestEndMonth').dispatch_event('change')
     page.locator('#initialAmount').fill('0');page.locator('#contributionAmount').fill('100')

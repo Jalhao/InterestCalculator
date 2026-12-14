@@ -2,6 +2,7 @@ const defaults = {
   calculationMode: "projection",
   initialAmount: 100000,
   years: 20,
+  contributionYears: "",
   contributionAmount: 2000,
   contributionFrequency: "monthly",
   annualRate: 8,
@@ -93,6 +94,7 @@ const elements = {
   goalSummaryText: document.getElementById("goalSummaryText"),
   calculationMode: document.getElementById("calculationMode"),
   initialAmount: document.getElementById("initialAmount"),
+  contributionYears: document.getElementById("contributionYears"),
   years: document.getElementById("years"),
   contributionAmount: document.getElementById("contributionAmount"),
   contributionFrequency: document.getElementById("contributionFrequency"),
@@ -617,6 +619,8 @@ function sanitizeInputs() {
     exchangeRate: clamp(toNumber(elements.exchangeRate.value || state.inputs.exchangeRate, defaults.exchangeRate), 0.0001, 10000),
     initialAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.initialAmount.value === "" ? state.inputs.initialAmount : elements.initialAmount.value, defaults.initialAmount) * 100) / 100)),
     years: usingMonthly ? (InvestmentEngine.monthIndex(elements.backtestEndMonth.value) - InvestmentEngine.monthIndex(elements.backtestStartMonth.value) + 1) / 12 : clamp(Math.round(toNumber(elements.years.value || state.inputs.years, defaults.years)), 1, maxYears),
+    contributionYears: elements.contributionYears.value === "" ? "" :
+      String(Math.max(1, Math.round(elements.contributionYears.valueAsNumber))),
     contributionAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.contributionAmount.value === "" ? state.inputs.contributionAmount : elements.contributionAmount.value, defaults.contributionAmount) * 100) / 100)),
     contributionFrequency: elements.contributionFrequency.value === "yearly" ? "yearly" : "monthly",
     annualRate: clamp(toNumber(elements.annualRate.value === "" ? state.inputs.annualRate : elements.annualRate.value, defaults.annualRate), -50, 80),
@@ -706,7 +710,9 @@ function updateMetrics() {
   elements.metricInflationDrag.textContent = formatCurrency(finalRow.purchasingPowerDrag);
   elements.metricRealCaption.textContent = `按 ${formatPercent(inputs.inflationRate / 100)} 年通胀折现`;
   elements.metricInflationCaption.textContent = `${Number(finalRow.year.toFixed(2))} 年累计购买力折损`;
-  elements.metricPrincipalCaption.textContent = `初始本金 + ${getContributionCadenceLabel(inputs)}`;
+  elements.metricPrincipalCaption.textContent = inputs.contributionYears && inputs.contributionYears * 12 < finalRow.months
+    ? `初始本金 + 前 ${inputs.contributionYears} 年${getContributionCadenceLabel(inputs)}，之后只持有`
+    : `初始本金 + ${getContributionCadenceLabel(inputs)}`;
   elements.metricReturnCaption.textContent = "累计收益 / 累计投入，非年化";
 
   if (state.projection.mode === "backtest") {
@@ -1337,7 +1343,7 @@ function updateProjection() {
   renderTable();
   renderChart();
   clearChartFocus();
-  const invalid = [...elements.form.querySelectorAll('input[type="number"]')].find(input => !input.readOnly && (!input.value || !input.validity.valid));
+  const invalid = [...elements.form.querySelectorAll('input[type="number"]')].find(input => !input.readOnly && ((!input.value && input !== elements.contributionYears) || !input.validity.valid));
   elements.formStatus.textContent = invalid ? '正在编辑或输入超出范围；计算使用有效数值，离开输入框后规范化。' : '';
   saveCurrentInputs();
 }

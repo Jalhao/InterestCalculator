@@ -59,3 +59,18 @@ test('monthly data require continuous, closed months and correct symbols',()=>{
     const p=payload(); mutate(p); assert.throws(()=>E.validateMarketData(p,now));
   }
 });
+
+test('holding after the last scheduled contribution preserves principal and compounds gains and losses', () => {
+  for (const contributionTiming of ['start','end']) for (const contributionFrequency of ['monthly','yearly']) {
+    const plan = { ...base, contributionTiming, contributionFrequency };
+    const first = E.simulateAnnualSeries(plan, [.08]).finalRow;
+    const held = E.simulateAnnualSeries({ ...plan, contributionYears: 1 }, [.08,-.2,.1]);
+    near(held.finalRow.endBalance, first.endBalance * .8 * 1.1);
+    for (const row of held.rows.slice(2)) {
+      assert.equal(row.annualContribution, 0);
+      assert.equal(row.cumulativePrincipal, first.cumulativePrincipal);
+    }
+    const partial = E.simulateMonths({ ...plan, contributionYears: 1 }, Array(13).fill({rate:0}));
+    assert.equal(partial.finalRow.cumulativePrincipal, first.cumulativePrincipal);
+  }
+});
