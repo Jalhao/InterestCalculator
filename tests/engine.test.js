@@ -88,3 +88,18 @@ test('investment-year stages support pauses, resuming and holding', () => {
     }
   }
 });
+
+test('withdrawal stages cap each withdrawal at the balance and retain realized gains', () => {
+  const plan = {
+    ...base, contributionFrequency: 'yearly', contributionTiming: 'end',
+    contributionStages: [{years: 1, amount: 1000}, {years: 2, amount: -7000}],
+  };
+  const result = E.simulateAnnualSeries(plan, [.1, 0, 0]);
+  const row = result.finalRow;
+  assert.deepEqual(result.rows.slice(1).map(row => row.annualContribution), [1000, -7000, -5000]);
+  assert.equal(row.endBalance, 0);
+  assert.equal(row.cumulativePrincipal, 11000);
+  assert.equal(row.cumulativeWithdrawn, 12000);
+  assert.equal(row.cumulativeProfit, 1000);
+  assert.equal(result.moneyWeightedReturn, null);
+});

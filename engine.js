@@ -9,6 +9,7 @@
   const inflationFactor = (inputs, months) => (1 + inputs.inflationRate / 100) ** (months / 12);
 
   function moneyWeightedAnnualReturn(flows, finalBalance, months) {
+    if (flows.some(f => f.amount < 0)) return null;
     if (!months || !flows.some(f => f.amount > 0)) return null;
     if (finalBalance <= 0) return -1;
     const value = rate => flows.reduce((sum, f) => sum + f.amount * (1 + rate) ** (months - f.month), 0);
@@ -29,6 +30,7 @@
       throw new Error('需要连续、有效的月收益数据');
     }
     let balance = inputs.initialAmount, principal = balance, realPrincipal = balance;
+    let withdrawn = 0, realWithdrawn = 0;
     let benchmarkGrowth = 1, yearInterest = 0, yearContribution = 0, yearGrowth = 1;
     let yearStart = balance, groupStart = 0;
     const flows = [{ month: 0, amount: balance }];
@@ -39,13 +41,13 @@
       return {
         year: months / 12, months, calendarYear: label || null,
         yearStartBalance: yearStart, annualContribution: yearContribution,
-        cumulativePrincipal: principal, annualInterest: yearInterest,
+        cumulativePrincipal: principal, cumulativeWithdrawn: withdrawn, annualInterest: yearInterest,
         annualMarketReturn: annualReturn, benchmarkGrowth,
-        cumulativeProfit: balance - principal, endBalance: balance,
-        cumulativeReturn: ratio(balance - principal, principal),
+        cumulativeProfit: balance + withdrawn - principal, endBalance: balance,
+        cumulativeReturn: ratio(balance + withdrawn - principal, principal),
         inflationFactor: factor, realEndBalance, realCumulativePrincipal: realPrincipal,
-        realCumulativeProfit: realEndBalance - realPrincipal,
-        realCumulativeReturn: ratio(realEndBalance - realPrincipal, realPrincipal),
+        realCumulativeProfit: realEndBalance + realWithdrawn - realPrincipal,
+        realCumulativeReturn: ratio(realEndBalance + realWithdrawn - realPrincipal, realPrincipal),
         purchasingPowerDrag: balance - realEndBalance,
       };
     };
@@ -65,13 +67,20 @@
       const monthly = inputs.contributionFrequency === 'monthly';
       // Annual contributions occur once each investment year, not each calendar year.
       const due = monthly || (inputs.contributionTiming === 'start' ? i % 12 === 0 : i % 12 === 11);
-      const contribute = due && amount > 0;
+      const contribute = due && amount !== 0;
       const add = month => {
-        balance += amount;
-        principal += amount;
-        yearContribution += amount;
-        realPrincipal += amount / inflationFactor(inputs, month);
-        flows.push({ month, amount: amount });
+        const cashFlow = Math.max(-balance, amount);
+        const realCashFlow = cashFlow / inflationFactor(inputs, month);
+        balance += cashFlow;
+        yearContribution += cashFlow;
+        if (cashFlow > 0) {
+          principal += cashFlow;
+          realPrincipal += realCashFlow;
+        } else {
+          withdrawn -= cashFlow;
+          realWithdrawn -= realCashFlow;
+        }
+        flows.push({ month, amount: cashFlow });
       };
       if (contribute && inputs.contributionTiming === 'start') add(i);
       const interest = balance * period.rate;

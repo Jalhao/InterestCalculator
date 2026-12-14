@@ -524,9 +524,9 @@ function generateInsights(inputs, projection, goalAnalysis) {
     },
     {
       title: "收益结构",
-      metric: formatPercent(finalProfitShare),
+      metric: finalRow.cumulativeWithdrawn > 0 ? formatCurrency(finalRow.cumulativeProfit) : formatPercent(finalProfitShare),
       tone: finalProfitShare >= 0.45 ? "positive" : "neutral",
-      body: finalRow.cumulativeProfit < 0 ? `累计亏损 ${formatCurrency(-finalRow.cumulativeProfit)}，相当于累计投入的 ${formatPercent(-finalRow.cumulativeReturn)}。` : `最终资产中约 ${formatPercent(finalProfitShare)} 来自收益，约 ${formatPercent(finalPrincipalShare)} 来自累计本金。`,
+      body: finalRow.cumulativeWithdrawn > 0 ? `累计收益为剩余资产加已提取金额，再减去累计本金。已提取 ${formatCurrency(finalRow.cumulativeWithdrawn)}。` : finalRow.cumulativeProfit < 0 ? `累计亏损 ${formatCurrency(-finalRow.cumulativeProfit)}，相当于累计投入的 ${formatPercent(-finalRow.cumulativeReturn)}。` : `最终资产中约 ${formatPercent(finalProfitShare)} 来自收益，约 ${formatPercent(finalPrincipalShare)} 来自累计本金。`,
     },
     {
       title: "真实购买力",
@@ -616,7 +616,7 @@ const maxStages = 20;
 function normalizeStage(stage) {
   return {
     years: clamp(Math.round(toNumber(stage?.years, 1)), 1, 100),
-    amount: clamp(Math.round(toNumber(stage?.amount, 0) * 100) / 100, 0, 1e12),
+    amount: clamp(Math.round(toNumber(stage?.amount, 0) * 100) / 100, -1e12, 1e12),
   };
 }
 
@@ -633,7 +633,7 @@ function renderStages(stages) {
     <fieldset class="contribution-stage">
       <legend>阶段 ${index + 1}</legend>
       <label class="field"><span>持续年数</span><input class="stage-years" type="number" min="1" max="100" step="1" value="${years}"></label>
-      <label class="field"><span>单次金额（投入币种）</span><input class="stage-amount" type="number" min="0" max="1000000000000" step="0.01" value="${amount}"></label>
+      <label class="field"><span>单次金额（负数为提取）</span><input class="stage-amount" type="number" min="-1000000000000" max="1000000000000" step="0.01" value="${amount}"></label>
       <button type="button" class="text-button" aria-label="移除阶段 ${index + 1}">移除</button>
     </fieldset>`).join("");
   const staged = normalized.length > 0;
@@ -748,7 +748,8 @@ function updateMetrics() {
   elements.metricInflationDrag.textContent = formatCurrency(finalRow.purchasingPowerDrag);
   elements.metricRealCaption.textContent = `按 ${formatPercent(inputs.inflationRate / 100)} 年通胀折现`;
   elements.metricInflationCaption.textContent = `${Number(finalRow.year.toFixed(2))} 年累计购买力折损`;
-  elements.metricPrincipalCaption.textContent = inputs.contributionStages.length ? "初始本金 + 分阶段定投"
+  elements.metricPrincipalCaption.textContent = finalRow.cumulativeWithdrawn > 0 ? `累计已提取 ${formatCurrency(finalRow.cumulativeWithdrawn)}`
+    : inputs.contributionStages.length ? "初始本金 + 分阶段定投"
     : inputs.contributionYears && inputs.contributionYears * 12 < finalRow.months
     ? `初始本金 + 前 ${inputs.contributionYears} 年${getContributionCadenceLabel(inputs)}，之后只持有`
     : `初始本金 + ${getContributionCadenceLabel(inputs)}`;
@@ -1059,7 +1060,7 @@ function buildTooltipContent(index) {
   }
 
   if (index > 0) {
-    details.splice(2, 0, ["本年投入", formatCurrency(row.annualContribution)]);
+    details.splice(2, 0, ["本年净投入", formatCurrency(row.annualContribution)]);
     details.splice(4, 0, ["本年收益", formatCurrency(row.annualInterest)]);
     details.splice(5, 0, ["期间回报", formatPercent(row.annualMarketReturn)]);
   }
@@ -1411,7 +1412,7 @@ function resetAll() {
 }
 
 function exportCsv() {
-  const headers = ["年份", "年初资产", "本年投入", "累计本金", "本年收益", "期间回报", "累计收益", "年末总资产", "实际购买力", "实际累计收益", "累计收益率"];
+  const headers = ["年份", "年初资产", "本年净投入", "累计本金", "本年收益", "期间回报", "累计收益", "年末总资产", "实际购买力", "实际累计收益", "累计收益率", "累计已提取"];
   const lines = state.projection.base.rows.slice(1).map((row) =>
     [
       row.calendarYear || row.year,
@@ -1425,6 +1426,7 @@ function exportCsv() {
       convertedAmount(row.realEndBalance).toFixed(2),
       convertedAmount(row.realCumulativeProfit).toFixed(2),
       (row.cumulativeReturn * 100).toFixed(2) + "%",
+      convertedAmount(row.cumulativeWithdrawn).toFixed(2),
     ].join(",")
   );
 
@@ -1434,7 +1436,7 @@ function exportCsv() {
     ['行情抓取时间', state.projection.backtest?.updatedAt || '不适用'],
     ['实际回测起止', state.projection.backtest ? `${state.projection.backtest.startYear}—${state.projection.backtest.endYear}` : '不适用'],
     ['资金加权年化收益率', state.projection.base.moneyWeightedReturn === null ? '不适用' : formatPercent(state.projection.base.moneyWeightedReturn)],
-    ['收益口径', '累计收益率是累计收益/累计投入，不是年化或时间加权回报'],
+    ['收益口径', '累计收益 = 期末资产 + 累计已提取 − 累计本金；累计收益率 = 累计收益 / 累计本金'],
   ].map(row => row.map(value => '"' + String(value).replaceAll('"', '""') + '"').join(',')).join('\n');
   const csvContent = `\uFEFF${headers.join(",")}\n${lines.join("\n")}\n\n${metadata}`;
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
