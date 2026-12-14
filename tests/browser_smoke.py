@@ -41,7 +41,15 @@ with sync_playwright() as p:
         page.locator('.stage-years').last.fill(duration)
         page.locator('.stage-amount').last.fill(amount)
     assert money(page, '#metricFinalValue') == 104800
-    page.locator('.stage-amount').nth(1).fill('-200')
+    amount = page.locator('.stage-amount').nth(1)
+    amount.fill('')
+    amount.press_sequentially('-200')
+    assert amount.input_value() == '-200'
+    amount.fill('−200')
+    amount.press('Tab')
+    assert amount.input_value() == '-200'
+    page.reload(wait_until='networkidle')
+    assert amount.input_value() == '-200'
     assert money(page, '#metricFinalValue') == 102400
     assert '2,400' in page.locator('#metricPrincipalCaption').inner_text()
     page.locator('.stage-amount').nth(1).fill('0')

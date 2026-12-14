@@ -620,10 +620,16 @@ function normalizeStage(stage) {
   };
 }
 
+function parseStageAmount(value) {
+  const signed = value.trim().replace(/^[−－]/, "-").replace(/^＋/, "+");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(signed)) return NaN;
+  return Number(signed);
+}
+
 function readStages() {
   return Array.from(stageList.children, row => normalizeStage({
     years: row.querySelector(".stage-years").valueAsNumber,
-    amount: row.querySelector(".stage-amount").valueAsNumber,
+    amount: Number(row.querySelector(".stage-amount").defaultValue),
   }));
 }
 
@@ -633,7 +639,7 @@ function renderStages(stages) {
     <fieldset class="contribution-stage">
       <legend>阶段 ${index + 1}</legend>
       <label class="field"><span>持续年数</span><input class="stage-years" type="number" min="1" max="100" step="1" value="${years}"></label>
-      <label class="field"><span>单次金额（负数为提取）</span><input class="stage-amount" type="number" min="-1000000000000" max="1000000000000" step="0.01" value="${amount}"></label>
+      <label class="field"><span>单次金额（负数为提取）</span><input class="stage-amount" type="text" inputmode="text" autocomplete="off" maxlength="32" value="${amount}"></label>
       <button type="button" class="text-button" aria-label="移除阶段 ${index + 1}">移除</button>
     </fieldset>`).join("");
   const staged = normalized.length > 0;
@@ -1525,10 +1531,18 @@ function bindForm() {
     (stageList.children[index]?.querySelector("button") || addStageButton).focus();
     updateProjection();
   });
-  stageList.addEventListener("input", updateProjection);
+  stageList.addEventListener("input", event => {
+    const input = event.target;
+    if (input.matches(".stage-amount")) {
+      const amount = parseStageAmount(input.value);
+      if (!Number.isFinite(amount)) return;
+      input.defaultValue = String(normalizeStage({ amount }).amount);
+    }
+    updateProjection();
+  });
   stageList.addEventListener("focusout", event => {
     const input = event.target;
-    if (!input.matches('input[type="number"]')) return;
+    if (!input.matches(".stage-years, .stage-amount")) return;
     const row = input.closest(".contribution-stage");
     const stage = readStages()[Array.from(stageList.children).indexOf(row)];
     input.value = input.matches(".stage-years") ? stage.years : stage.amount;

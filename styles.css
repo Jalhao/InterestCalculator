@@ -154,6 +154,7 @@ button {
   color: var(--ink);
 }
 
+.stage-amount,
 input[type="number"] {
   width: 100%;
   border: 1px solid rgba(17, 32, 49, 0.1);
