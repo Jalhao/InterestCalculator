@@ -74,3 +74,17 @@ test('holding after the last scheduled contribution preserves principal and comp
     assert.equal(partial.finalRow.cumulativePrincipal, first.cumulativePrincipal);
   }
 });
+
+test('investment-year stages support pauses, resuming and holding', () => {
+  const contributionStages = [{years: 1, amount: 100}, {years: 1, amount: 0}, {years: 1, amount: 300}];
+  for (const contributionTiming of ['start', 'end']) {
+    for (const contributionFrequency of ['monthly', 'yearly']) {
+      const result = E.simulateAnnualSeries({
+        ...base, contributionYears: 1, contributionTiming, contributionFrequency, contributionStages,
+      }, [0, 0, 0, .1]);
+      const count = contributionFrequency === 'monthly' ? 12 : 1;
+      assert.deepEqual(result.rows.slice(1).map(row => row.annualContribution), [100 * count, 0, 300 * count, 0]);
+      near(result.finalRow.endBalance, (base.initialAmount + 400 * count) * 1.1);
+    }
+  }
+});

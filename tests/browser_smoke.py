@@ -34,6 +34,21 @@ with sync_playwright() as p:
     page.on('pageerror',lambda error:errors.append(str(error)))
     page.route('**/data/market-data.json*',lambda route:route.fulfill(status=503,body='test unavailable'))
     page.goto('http://127.0.0.1:8000/',wait_until='networkidle')
+    page.locator('#years').fill('4')
+    page.locator('#annualRate').fill('0')
+    for duration, amount in [('1', '100'), ('1', '0'), ('1', '300')]:
+        page.locator('#addContributionStage').click()
+        page.locator('.stage-years').last.fill(duration)
+        page.locator('.stage-amount').last.fill(amount)
+    assert money(page, '#metricFinalValue') == 104800
+    page.reload(wait_until='networkidle')
+    assert page.locator('.stage-amount').last.input_value() == '300'
+    page.locator('[data-group="calculationMode"] [data-value="backtest"]').click()
+    assert money(page, '#metricPrincipal') == 104800
+    page.get_by_role('button', name='移除阶段 2').click()
+    assert page.locator('.contribution-stage').count() == 2
+    page.locator('#reset-button').click()
+    assert page.locator('.contribution-stage').count() == 0
     r=1.08**(1/12)-1
     expected=100000*1.08**20+2000*(1+r)*((1+r)**240-1)/r
     assert abs(money(page,'#metricFinalValue')-expected)<1

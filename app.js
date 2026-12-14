@@ -419,7 +419,8 @@ function solveRequiredContribution(inputs, projection) {
     if (inputs.targetBasis === 'real') result.finalRow = { ...result.finalRow, endBalance: result.finalRow.realEndBalance };
     return result;
   };
-  const solution = InvestmentEngine.solveContribution(simulate, targetAmount);
+  const staged = inputs.contributionStages.length > 0;
+  const solution = staged ? { amount: null, supported: false } : InvestmentEngine.solveContribution(simulate, targetAmount);
   const requiredContribution = solution.amount;
 
   const contributionGap = requiredContribution === null ? null : requiredContribution - currentContribution;
@@ -442,7 +443,9 @@ function solveRequiredContribution(inputs, projection) {
 
   let summary;
   const goalTimeText = formatGoalTime(goalHitRow || extendedGoalHitRow);
-  if (!solution.supported) {
+  if (staged) {
+    summary = `按当前分阶段计划测算，期末资产与目标的差额为 ${formatSignedCurrency(targetGap)}。可调整各阶段金额查看达标变化。`;
+  } else if (!solution.supported) {
     summary = "目标超出支持的单次定投上限（投入币种的 1 万亿），请调整目标或期限；未返回可达标金额。";
   } else if (targetAmount === 0) {
     summary = "当前目标金额为 0，因此无需额外定投即可达标。";
@@ -496,7 +499,7 @@ function generateInsights(inputs, projection, goalAnalysis) {
       title: "目标达成度",
       metric: formatSignedCurrency(goalAnalysis.targetGap),
       tone: goalAnalysis.status === "ahead" ? "positive" : "warning",
-      body: !goalAnalysis.supported ? "目标超出支持范围，请调整目标或期限。" :
+      body: inputs.contributionStages.length ? goalAnalysis.summary : !goalAnalysis.supported ? "目标超出支持范围，请调整目标或期限。" :
         goalAnalysis.status === "ahead"
           ? `当前计划预计高出目标 ${formatCurrency(Math.abs(goalAnalysis.targetGap))}，如果只想刚好达标，可把单次定投下调到 ${formatCurrency(goalAnalysis.requiredContribution)}。`
           : `当前计划预计仍差 ${formatCurrency(Math.abs(goalAnalysis.targetGap))}，要达标需要把单次定投提高到 ${formatCurrency(goalAnalysis.requiredContribution)}。`,
@@ -517,7 +520,7 @@ function generateInsights(inputs, projection, goalAnalysis) {
       tone: takeoverRow ? "positive" : "neutral",
       body: takeoverRow
         ? `这一年首次出现本年收益 ${formatCurrency(takeoverRow.annualInterest)} 已经超过本年投入 ${formatCurrency(takeoverRow.annualContribution)}；这不代表以后每年都会超过投入。`
-        : inputs.contributionAmount === 0 ? "当前未设置追加投入；资产变化来自初始本金的投资损益。" : "在当前期限内，本年收益尚未超过当年投入。",
+        : finalRow.cumulativePrincipal === inputs.initialAmount ? "当前未设置追加投入；资产变化来自初始本金的投资损益。" : "在当前期限内，本年收益尚未超过当年投入。",
     },
     {
       title: "收益结构",
@@ -606,6 +609,40 @@ function syncBacktestControls() {
   elements.backtestRangeHint.textContent = `${dataset.label} 样本覆盖 ${dataset.years[0]}-${dataset.years[dataset.years.length - 1]}，年度近似回测（超出样本的年限将截断）；可选起点 ${firstAvailableStart}-${lastAvailableStart}。`;
 }
 
+const stageList = document.getElementById("contributionStages");
+const addStageButton = document.getElementById("addContributionStage");
+const maxStages = 20;
+
+function normalizeStage(stage) {
+  return {
+    years: clamp(Math.round(toNumber(stage?.years, 1)), 1, 100),
+    amount: clamp(Math.round(toNumber(stage?.amount, 0) * 100) / 100, 0, 1e12),
+  };
+}
+
+function readStages() {
+  return Array.from(stageList.children, row => normalizeStage({
+    years: row.querySelector(".stage-years").valueAsNumber,
+    amount: row.querySelector(".stage-amount").valueAsNumber,
+  }));
+}
+
+function renderStages(stages) {
+  const normalized = Array.isArray(stages) ? stages.slice(0, maxStages).map(normalizeStage) : [];
+  stageList.innerHTML = normalized.map(({ years, amount }, index) => `
+    <fieldset class="contribution-stage">
+      <legend>阶段 ${index + 1}</legend>
+      <label class="field"><span>持续年数</span><input class="stage-years" type="number" min="1" max="100" step="1" value="${years}"></label>
+      <label class="field"><span>单次金额（投入币种）</span><input class="stage-amount" type="number" min="0" max="1000000000000" step="0.01" value="${amount}"></label>
+      <button type="button" class="text-button" aria-label="移除阶段 ${index + 1}">移除</button>
+    </fieldset>`).join("");
+  const staged = normalized.length > 0;
+  elements.contributionYears.disabled = staged;
+  elements.contributionAmount.disabled = staged;
+  document.getElementById("stageHint").hidden = !staged;
+  addStageButton.disabled = normalized.length >= maxStages;
+}
+
 function sanitizeInputs() {
   const usingMonthly = elements.calculationMode.value === "backtest" && activeMonthlyData();
   const calculationMode = elements.calculationMode.value === "backtest" ? "backtest" : "projection";
@@ -619,6 +656,7 @@ function sanitizeInputs() {
     exchangeRate: clamp(toNumber(elements.exchangeRate.value || state.inputs.exchangeRate, defaults.exchangeRate), 0.0001, 10000),
     initialAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.initialAmount.value === "" ? state.inputs.initialAmount : elements.initialAmount.value, defaults.initialAmount) * 100) / 100)),
     years: usingMonthly ? (InvestmentEngine.monthIndex(elements.backtestEndMonth.value) - InvestmentEngine.monthIndex(elements.backtestStartMonth.value) + 1) / 12 : clamp(Math.round(toNumber(elements.years.value || state.inputs.years, defaults.years)), 1, maxYears),
+    contributionStages: readStages(),
     contributionYears: elements.contributionYears.value === "" ? "" :
       String(Math.max(1, Math.round(elements.contributionYears.valueAsNumber))),
     contributionAmount: Math.min(1e12, Math.max(0, Math.round(toNumber(elements.contributionAmount.value === "" ? state.inputs.contributionAmount : elements.contributionAmount.value, defaults.contributionAmount) * 100) / 100)),
@@ -710,7 +748,8 @@ function updateMetrics() {
   elements.metricInflationDrag.textContent = formatCurrency(finalRow.purchasingPowerDrag);
   elements.metricRealCaption.textContent = `按 ${formatPercent(inputs.inflationRate / 100)} 年通胀折现`;
   elements.metricInflationCaption.textContent = `${Number(finalRow.year.toFixed(2))} 年累计购买力折损`;
-  elements.metricPrincipalCaption.textContent = inputs.contributionYears && inputs.contributionYears * 12 < finalRow.months
+  elements.metricPrincipalCaption.textContent = inputs.contributionStages.length ? "初始本金 + 分阶段定投"
+    : inputs.contributionYears && inputs.contributionYears * 12 < finalRow.months
     ? `初始本金 + 前 ${inputs.contributionYears} 年${getContributionCadenceLabel(inputs)}，之后只持有`
     : `初始本金 + ${getContributionCadenceLabel(inputs)}`;
   elements.metricReturnCaption.textContent = "累计收益 / 累计投入，非年化";
@@ -733,10 +772,11 @@ function renderGoalSection() {
 
   elements.goalTargetValue.textContent = formatCurrency(goal.targetAmount);
   elements.goalTargetCaption.textContent = `${state.inputs.targetBasis === "real" ? "以今天购买力为目标" : "以未来名义金额为目标"} · ${Number(state.projection.base.finalRow.year.toFixed(2))} 年`;
-  elements.goalRequiredContribution.textContent = goal.supported ? formatCurrency(goal.requiredContribution) : "超出范围";
-  elements.goalRequiredCaption.textContent = `按当前 ${goal.cadence} 节奏反推`;
-  elements.goalContributionGap.textContent = goal.supported ? formatSignedCurrency(goal.contributionGap) : "—";
-  elements.goalGapCaption.textContent = "正数代表需要增加，负数代表可以减少";
+  const staged = state.inputs.contributionStages.length > 0;
+  elements.goalRequiredContribution.textContent = staged ? "—" : goal.supported ? formatCurrency(goal.requiredContribution) : "超出范围";
+  elements.goalRequiredCaption.textContent = staged ? "分阶段计划可分别调整金额" : `按当前 ${goal.cadence} 节奏反推`;
+  elements.goalContributionGap.textContent = staged ? formatSignedCurrency(goal.targetGap) : goal.supported ? formatSignedCurrency(goal.contributionGap) : "—";
+  elements.goalGapCaption.textContent = staged ? "期末资产减去目标金额" : "正数代表需要增加，负数代表可以减少";
   elements.goalHitTime.textContent = formatGoalTime(goal.goalHitRow || goal.extendedGoalHitRow);
   elements.goalHitCaption.textContent = state.inputs.calculationMode === "backtest" ? `${goal.goalHitCaption}（历史模拟，不预测未来）` : goal.goalHitCaption;
   elements.goalSummaryText.textContent = goal.summary;
@@ -1343,12 +1383,13 @@ function updateProjection() {
   renderTable();
   renderChart();
   clearChartFocus();
-  const invalid = [...elements.form.querySelectorAll('input[type="number"]')].find(input => !input.readOnly && ((!input.value && input !== elements.contributionYears) || !input.validity.valid));
+  const invalid = [...elements.form.querySelectorAll('input[type="number"]')].find(input => !input.disabled && !input.readOnly && ((!input.value && input !== elements.contributionYears) || !input.validity.valid));
   elements.formStatus.textContent = invalid ? '正在编辑或输入超出范围；计算使用有效数值，离开输入框后规范化。' : '';
   saveCurrentInputs();
 }
 
 function resetAll() {
+  renderStages([]);
   Object.entries(defaults).forEach(([key, value]) => {
     const field = elements[key];
     if (field) {
@@ -1388,7 +1429,7 @@ function exportCsv() {
   );
 
   const metadata = [
-    ['导出参数', '值'], ['明细金额币种', state.inputs.outputCurrency], ['输入金额币种', state.inputs.inputCurrency], ['固定汇率（1 USD = CNY）', state.inputs.exchangeRate], ...Object.entries(state.inputs),
+    ['导出参数', '值'], ['明细金额币种', state.inputs.outputCurrency], ['输入金额币种', state.inputs.inputCurrency], ['固定汇率（1 USD = CNY）', state.inputs.exchangeRate], ...Object.entries(state.inputs).map(([key, value]) => [key, Array.isArray(value) ? JSON.stringify(value) : value]),
     ['回测来源', state.projection.backtest?.monthly ? 'Yahoo Finance / 美元指数价格回报，不含分红及汇率' : state.projection.mode === 'backtest' ? '内置年度示例，等效月收益近似，来源未核验' : '固定年化假设'],
     ['行情抓取时间', state.projection.backtest?.updatedAt || '不适用'],
     ['实际回测起止', state.projection.backtest ? `${state.projection.backtest.startYear}—${state.projection.backtest.endYear}` : '不适用'],
@@ -1467,11 +1508,36 @@ function bindLegend() {
 }
 
 function bindForm() {
+  addStageButton.addEventListener("click", () => {
+    const stages = readStages();
+    const amount = stages.at(-1)?.amount ?? toNumber(elements.contributionAmount.value, defaults.contributionAmount);
+    renderStages([...stages, { years: stages.length ? 1 : Number(elements.contributionYears.value) || 1, amount }]);
+    stageList.lastElementChild.querySelector(".stage-years").focus();
+    updateProjection();
+  });
+  stageList.addEventListener("click", event => {
+    const row = event.target.closest(".contribution-stage");
+    if (!row || !event.target.closest("button")) return;
+    const index = Array.from(stageList.children).indexOf(row);
+    renderStages(readStages().filter((_, position) => position !== index));
+    (stageList.children[index]?.querySelector("button") || addStageButton).focus();
+    updateProjection();
+  });
+  stageList.addEventListener("input", updateProjection);
+  stageList.addEventListener("focusout", event => {
+    const input = event.target;
+    if (!input.matches('input[type="number"]')) return;
+    const row = input.closest(".contribution-stage");
+    const stage = readStages()[Array.from(stageList.children).indexOf(row)];
+    input.value = input.matches(".stage-years") ? stage.years : stage.amount;
+    updateProjection();
+  });
   elements.outputCurrency.addEventListener('change', updateProjection);
   elements.inputCurrency.addEventListener('change', () => {
     if (elements.inputCurrency.value === state.inputs.inputCurrency) return;
     const rate = clamp(toNumber(elements.exchangeRate.value || state.inputs.exchangeRate, defaults.exchangeRate), 0.0001, 10000);
     const factor = elements.inputCurrency.value === 'USD' ? 1 / rate : rate;
+    renderStages(readStages().map(stage => ({ ...stage, amount: stage.amount * factor })));
     for (const id of ['initialAmount', 'contributionAmount', 'targetAmount']) {
       const field = elements[id];
       const value = toNumber(field.value || state.inputs[id], defaults[id]);
@@ -1493,6 +1559,7 @@ function bindForm() {
     updateChartFocus(state.focusIndex, state.chartGeometry.xScale(state.focusIndex), 50);
   });
   elements.form.querySelectorAll('input[type="number"]').forEach((input) => {
+    if (stageList.contains(input)) return;
     input.addEventListener("input", updateProjection);
     input.addEventListener('blur', () => {
       updateProjection();

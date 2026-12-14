@@ -17,6 +17,7 @@ function saveCurrentInputs() {
 function applyInputs(inputs) {
   if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) return;
   inputs = { ...defaults, ...inputs };
+  renderStages(inputs.contributionStages);
   for (const [key, fallback] of Object.entries(defaults)) {
     if (!Object.hasOwn(inputs, key)) continue;
     const value = inputs[key];

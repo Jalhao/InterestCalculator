@@ -52,17 +52,26 @@
     rows.push(makeRow(0, null, 0));
     monthlyRows.push(rows[0]);
     const contributionMonths = inputs.contributionYears ? inputs.contributionYears * 12 : Infinity;
+    const stages = inputs.contributionStages || [];
+    let stageIndex = 0;
+    let stageEnd = (stages[0]?.years ?? 0) * 12;
     periods.forEach((period, i) => {
+      while (stageIndex < stages.length && i >= stageEnd) {
+        stageIndex += 1;
+        stageEnd += (stages[stageIndex]?.years ?? 0) * 12;
+      }
+      const amount = stages.length ? (stages[stageIndex]?.amount ?? 0)
+        : i < contributionMonths ? inputs.contributionAmount : 0;
       const monthly = inputs.contributionFrequency === 'monthly';
       // Annual contributions occur once each investment year, not each calendar year.
       const due = monthly || (inputs.contributionTiming === 'start' ? i % 12 === 0 : i % 12 === 11);
-      const contribute = i < contributionMonths && due;
+      const contribute = due && amount > 0;
       const add = month => {
-        balance += inputs.contributionAmount;
-        principal += inputs.contributionAmount;
-        yearContribution += inputs.contributionAmount;
-        realPrincipal += inputs.contributionAmount / inflationFactor(inputs, month);
-        flows.push({ month, amount: inputs.contributionAmount });
+        balance += amount;
+        principal += amount;
+        yearContribution += amount;
+        realPrincipal += amount / inflationFactor(inputs, month);
+        flows.push({ month, amount: amount });
       };
       if (contribute && inputs.contributionTiming === 'start') add(i);
       const interest = balance * period.rate;
