@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-12T15:59:56.461231+00:00",
+  "updatedAt": "2026-12-15T20:50:25.806537+00:00",
   "datasets": {
     "sp500": {
       "symbol": "^GSPC",
